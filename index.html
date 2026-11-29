@@ -46,7 +46,7 @@ html,body{height:100%}
 body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:14px;overflow:hidden}
 .app{height:100%;display:grid;grid-template-columns:minmax(0,1fr) 340px}
 .mapwrap{position:relative;min-width:0;overflow:hidden;background:var(--sea);touch-action:none}
-svg#map{width:100%;height:100%;display:block;cursor:grab;user-select:none}
+svg#map{position:absolute;left:-25%;top:-25%;width:150%;height:150%;display:block;transform-origin:0 0;will-change:transform;cursor:grab;user-select:none}
 svg#map.dragging{cursor:grabbing}
 svg#map.dropping{cursor:crosshair}
 .ctrls{position:absolute;right:calc(12px + env(safe-area-inset-right,0px));top:12px;display:flex;flex-direction:column;gap:6px}
@@ -113,7 +113,7 @@ details summary{cursor:pointer;color:var(--muted);font-size:13px}
 
 <div class="app">
   <div class="mapwrap" id="mapwrap">
-    <svg id="map" viewBox="0 0 1000 1366" preserveAspectRatio="xMidYMid meet" aria-label="Map of the state of Leonida"></svg>
+    <svg id="map" viewBox="0 0 1000 1366" preserveAspectRatio="none" aria-label="Map of the state of Leonida"></svg>
     <div class="ctrls">
       <button id="zin" title="Zoom in" aria-label="Zoom in">+</button>
       <button id="zout" title="Zoom out" aria-label="Zoom out">−</button>
@@ -478,8 +478,10 @@ function draw(){
   LAND.forEach(([x,y])=>{if(rnd()<.4){const dx=x-510,dy=y-640,L=Math.hypot(dx,dy),o=16+rnd()*26,n=1+Math.floor(rnd()*3);
     for(let k=0;k<n;k++){const ix=x+dx/L*(o+k*7)+(rnd()-.5)*14,iy=y+dy/L*(o+k*7)+(rnd()-.5)*14,s=1.5+rnd()*3.5;
       shapes.push(blob(ix,iy,s,s*(.5+rnd()),rnd()*180,.25,8))}}});
-  [[46,.22],[28,.32],[12,.5]].forEach(([w,o])=>{const g=el('g',{fill:'none',stroke:'var(--lake)','stroke-width':w,'stroke-linejoin':'round',opacity:o},svg);shapes.forEach(d=>el('path',{d},g))});
-  const lg=el('g',{fill:'var(--land)',stroke:'var(--coast)','stroke-width':1},svg);shapes.forEach(d=>el('path',{d},lg));
+  // one combined path per layer instead of hundreds of separate shapes
+  const coastD=shapes.join('');
+  [[46,.22],[28,.32],[12,.5]].forEach(([w,o])=>el('path',{d:coastD,fill:'none',stroke:'var(--lake)','stroke-width':w,'stroke-linejoin':'round',opacity:o},svg));
+  el('path',{d:coastD,fill:'var(--land)',stroke:'var(--coast)','stroke-width':1},svg);
 
   const terr=el('g',{'clip-path':'url(#landclip)'},svg);
   // farmland
@@ -492,8 +494,9 @@ function draw(){
   // swamps with scattered ponds
   [[440,880,122,150,0],[478,642,52,36,0],[620,990,40,25,0]].forEach(([x,y,rx,ry,r])=>{const d=blob(x,y,rx,ry,r,.15,18);
     el('path',{d,fill:'var(--swamp)',opacity:.7},terr);el('path',{d,fill:'url(#reeds)'},terr);
-    for(let k=0;k<Math.round(rx*ry/300);k++){const a=rnd()*6.283,q=Math.sqrt(rnd())*.9,s=1+rnd()*4;
-      el('path',{d:blob(x+Math.cos(a)*q*rx,y+Math.sin(a)*q*ry,s,s*(.5+rnd()*.6),rnd()*180,.3,8),fill:'var(--lake)'},terr)}});
+    let ponds='';for(let k=0;k<Math.round(rx*ry/300);k++){const a=rnd()*6.283,q=Math.sqrt(rnd())*.9,s=1+rnd()*4;
+      ponds+=blob(x+Math.cos(a)*q*rx,y+Math.sin(a)*q*ry,s,s*(.5+rnd()*.6),rnd()*180,.3,8)}
+    el('path',{d:ponds,fill:'var(--lake)'},terr)});
   // lakes and rivers
   [[604,420,50,58,0,.07],[470,350,12,9,20,.2],[520,152,14,10,0,.2],[509,1048,14,9,0,.2],[601,249,10,7,0,.2],[690,830,7,5,0,.2],[402,520,8,6,0,.2]].forEach(([x,y,rx,ry,r,a])=>
     el('path',{d:blob(x,y,rx,ry,r,a,18),fill:'var(--lake)',stroke:'var(--coast)','stroke-width':.6},terr));
@@ -534,23 +537,41 @@ function draw(){
 }
 
 // ---------- view / pan / zoom ----------
+// vb is the area to show (same proportions as the map). The SVG is drawn 1.5× larger than the
+// window ("overscan") and only redrawn when movement settles; while you drag or zoom, the drawn
+// picture is just moved and scaled with a GPU transform, which keeps it smooth.
 let BASE={x:0,y:0,w:1000,h:FRAME_H},AR=ATLAS_AR;
-let vb={...BASE};
-function apply(){svg.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
-  const s=1/svg.getScreenCTM().a;
-  const far=vb.w>560,mid=vb.w>280;
+let vb={...BASE},cvb=null,raf=0,settle=0;
+const wrapEl=document.getElementById('mapwrap');
+let W=1,H=1;
+function size(){const r=wrapEl.getBoundingClientRect();W=r.width||1;H=r.height||1;return r}
+const scaleOf=v=>Math.min(W/v.w,H/v.h);
+function apply(){cancelAnimationFrame(raf);raf=0;clearTimeout(settle);size();
+  const s=scaleOf(vb),cx=vb.x+vb.w/2,cy=vb.y+vb.h/2,EW=W*1.5,EH=H*1.5;
+  svg.setAttribute('viewBox',`${(cx-EW/2/s).toFixed(3)} ${(cy-EH/2/s).toFixed(3)} ${(EW/s).toFixed(3)} ${(EH/s).toFixed(3)}`);
+  svg.style.transform='';cvb={s,cx,cy};
+  const far=vb.w>560,mid=vb.w>280,u=1/s;
   svg.classList.toggle('far',far);svg.classList.toggle('mid',mid);
   pinLayer.querySelectorAll('.pin').forEach(g=>{const t=g.dataset.t,sel=g.classList.contains('sel');
     const k=sel?1:far?(t==='1'?1:t==='2'?.75:.55):(mid&&t==='3'?.75:1);
-    g.setAttribute('transform',`translate(${g.dataset.x} ${g.dataset.y}) scale(${s*k})`)});}
-function toSvg(cx,cy){const p=svg.createSVGPoint();p.x=cx;p.y=cy;return p.matrixTransform(svg.getScreenCTM().inverse())}
+    g.setAttribute('transform',`translate(${g.dataset.x} ${g.dataset.y}) scale(${u*k})`)})}
+function live(){raf=0;if(!cvb){apply();return}
+  const s=scaleOf(vb),cx=vb.x+vb.w/2,cy=vb.y+vb.h/2,k=s/cvb.s,dx=s*(cvb.cx-cx),dy=s*(cvb.cy-cy);
+  // Redraw now if the moved picture would run out of drawn area or get too blurry
+  if(k<.8||k>2.5||Math.abs(dx)>W*.22||Math.abs(dy)>H*.22){apply();return}
+  svg.style.transform=`translate(${(dx+.75*W*(1-k)).toFixed(2)}px,${(dy+.75*H*(1-k)).toFixed(2)}px) scale(${k.toFixed(5)})`}
+function view(){if(!raf)raf=requestAnimationFrame(live);clearTimeout(settle);settle=setTimeout(apply,180)}
+function toSvg(clientX,clientY){const r=size(),s=scaleOf(vb);
+  return {x:vb.x+vb.w/2+(clientX-r.left-W/2)/s,y:vb.y+vb.h/2+(clientY-r.top-H/2)/s}}
 function zoomAt(f,px,py){const nw=Math.max(90,Math.min(1600,vb.w*f));const k=nw/vb.w;
-  vb={x:px-(px-vb.x)*k,y:py-(py-vb.y)*k,w:nw,h:nw*AR};apply()}
-function zoomCenter(f){zoomAt(f,vb.x+vb.w/2,vb.y+vb.h/2)}
+  vb={x:px-(px-vb.x)*k,y:py-(py-vb.y)*k,w:nw,h:nw*AR};view()}
+function zoomCenter(f){const nw=Math.max(90,Math.min(1600,vb.w*f)),cx=vb.x+vb.w/2,cy=vb.y+vb.h/2;
+  flyTo({x:cx-nw/2,y:cy-nw*AR/2,w:nw,h:nw*AR},280)}
 let anim;
-function flyTo(t){cancelAnimationFrame(anim);const from={...vb},t0=performance.now(),dur=matchMedia('(prefers-reduced-motion: reduce)').matches?1:550;
+function flyTo(t,ms=550){cancelAnimationFrame(anim);clearTimeout(settle);const from={...vb},t0=performance.now(),dur=matchMedia('(prefers-reduced-motion: reduce)').matches?1:ms;
   const step=now=>{const u=Math.min(1,(now-t0)/dur),e=1-Math.pow(1-u,3);
-    for(const k in vb)vb[k]=from[k]+(t[k]-from[k])*e;apply();if(u<1)anim=requestAnimationFrame(step)};anim=requestAnimationFrame(step)}
+    for(const k in vb)vb[k]=from[k]+(t[k]-from[k])*e;
+    if(u<1){live();anim=requestAnimationFrame(step)}else apply()};anim=requestAnimationFrame(step)}
 const focus=p=>flyTo({x:p.x-150,y:p.y-150*AR,w:300,h:300*AR});
 
 const ptrs=new Map();let downAt=null,moved=false,pinchD=0;
@@ -566,16 +587,16 @@ window.addEventListener('pointermove',e=>{
   if(ptrs.size===2){const [a,b]=[...ptrs.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);
     if(pinchD){const m=toSvg((a.x+b.x)/2,(a.y+b.y)/2);zoomAt(pinchD/d,m.x,m.y)}pinchD=d;return}
   if(downAt&&Math.hypot(e.clientX-downAt.x,e.clientY-downAt.y)>5){moved=true;svg.classList.add('dragging')}
-  if(moved){const s=1/svg.getScreenCTM().a;vb.x-=(e.clientX-prev.x)*s;vb.y-=(e.clientY-prev.y)*s;apply()}});
+  if(moved){const s=scaleOf(vb);vb.x-=(e.clientX-prev.x)/s;vb.y-=(e.clientY-prev.y)/s;view()}});
 function up(e){if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);
   if(ptrs.size<2)pinchD=0;
-  if(ptrs.size===0){svg.classList.remove('dragging');
+  if(ptrs.size===0){svg.classList.remove('dragging');if(moved)apply();
     if(!moved&&downAt){const pin=e.target.closest&&e.target.closest('.pin');
       if(pin)select(pin.dataset.id,false);
       else if(dropMode){const p=toSvg(e.clientX,e.clientY);startNew(p.x,p.y)}}
     downAt=null}}
 window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);
-svg.addEventListener('wheel',e=>{e.preventDefault();const p=toSvg(e.clientX,e.clientY);zoomAt(Math.exp(e.deltaY*0.0015),p.x,p.y)},{passive:false});
+svg.addEventListener('wheel',e=>{e.preventDefault();cancelAnimationFrame(anim);const p=toSvg(e.clientX,e.clientY);zoomAt(Math.exp(e.deltaY*0.0015),p.x,p.y)},{passive:false});
 document.getElementById('zin').onclick=()=>zoomCenter(0.7);
 document.getElementById('zout').onclick=()=>zoomCenter(1/0.7);
 document.getElementById('zreset').onclick=()=>flyTo({...BASE});
