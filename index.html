@@ -184,17 +184,19 @@ const TYPES={
   golf:{label:'Golf',cat:'activity',s:'M-1,4V-4.5M-3.5,4H2.5',f:'M-1,-4.5L3.5,-3L-1,-1.5Z'},
   meditation:{label:'Meditation spot',cat:'activity',s:C(0,0,3.8),f:C(0,0,1.5)},
   range:{label:'Shooting range',cat:'activity',s:C(0,0,4)+C(0,0,2.2),f:C(0,0,.9)},
+  gym:{label:'Gym',cat:'activity',s:'M-3.6,0H3.6M-3,-2.6V2.6M3,-2.6V2.6M-4.6,-1.5V1.5M4.6,-1.5V1.5'},
   activity:{label:'Other activity',cat:'activity',f:'M-1.4,-4.5H1.4L.8,1.2H-.8Z'+C(0,3.3,1.1)},
   safehouse:{label:'Safehouse',cat:'safehouse',f:'M0,-4.5L4.5,-.5H3V4H-3V-.5H-4.5Z'},
   garage:{label:'Garage',cat:'safehouse',f:'M-4.5,1.5V-.5L-3,-3H3L4.5,-.5V1.5Z'+C(-2.6,2.2,1.2)+C(2.6,2.2,1.2)},
+  hospital:{label:'Hospital',cat:'landmark',f:'M-1.3,-4.2H1.3V-1.3H4.2V1.3H1.3V4.2H-1.3V1.3H-4.2V-1.3H-1.3Z'},
   landmark:{label:'Landmark',cat:'landmark',f:'M0,-4.8L1.2,-1.5H4.6L1.9,.6L2.9,4L0,2L-2.9,4L-1.9,.6L-4.6,-1.5H-1.2Z'},
   city:{label:'Town or district',cat:'city',f:'M-4,4V-1H-1V-4.5H3.5V4Z'},
   note:{label:'Note',cat:'mine',f:C(0,0,2.2)}
 };
 const TYPE_GROUPS=[['Shops',['gun','clothing','barber','tattoo','mod','store','food']],
   ['Collectibles',['flamingo','shipwreck','stunt','watch','card','hoop','scan','other']],
-  ['Activities',['race','golf','meditation','range','activity']],
-  ['Places',['safehouse','garage','landmark','city','note']]];
+  ['Activities',['race','golf','meditation','range','gym','activity']],
+  ['Places',['safehouse','garage','hospital','landmark','city','note']]];
 function glyph(type,parent){const t=TYPES[type];
   if(t.f)el('path',{d:t.f,fill:'#ffffff'},parent);
   if(t.s)el('path',{d:t.s,fill:'none',stroke:'#ffffff','stroke-width':1.3,'stroke-linecap':'round','stroke-linejoin':'round'},parent)}
@@ -204,6 +206,7 @@ const isMine=p=>!!p.mine||p.cat==='mine';
 const KW=[[/flamingo/,'flamingo'],[/shipwreck|wreck/,'shipwreck'],[/stunt|jump/,'stunt'],[/watch/,'watch'],[/\bcards?\b/,'card'],[/hoop|basketball/,'hoop'],[/wai?nk|scan/,'scan'],
   [/ammu|gun|weapon/,'gun'],[/cloth|fashion|apparel|souvenir/,'clothing'],[/barber|hair|salon/,'barber'],[/tattoo|\bink\b/,'tattoo'],[/mod shop|customs|tuning|\bmods?\b/,'mod'],
   [/garage/,'garage'],[/safe ?house|motel|apartment/,'safehouse'],[/race|raceway|speedway/,'race'],[/golf/,'golf'],[/meditat/,'meditation'],[/shooting|range/,'range'],
+  [/\bgym\b|fitness/,'gym'],[/hospital|medical|clinic/,'hospital'],
   [/restaurant|food|diner|cafe|\bbar\b/,'food'],[/store|shop|market|gas station/,'store']];
 function typeFrom(...vals){for(const s of vals){if(s==null||s==='')continue;const v=String(s).toLowerCase().trim();
     if(TYPES[v])return v;for(const k in TYPES)if(TYPES[k].label.toLowerCase()===v)return k;
@@ -374,6 +377,19 @@ SHOPS.forEach(([name,type,anchor,extra])=>{const a=PLACES.find(p=>p.id===anchor)
 const PRESET_TYPES={'gellhorn-raceway':'race',boone:'race',thrillbilly:'race','ambrosia-raceway':'race','leaf-links':'golf',
   'x-mount-haines-country-club':'golf',vinewood:'meditation','x-ambrosia-rodeo-association':'activity'};
 PLACES.forEach(p=>{if(!p.type){if(PRESET_TYPES[p.id])p.type=PRESET_TYPES[p.id];else if(p.cat==='city')p.type='city'}});
+
+// Markers read from the player's in-game map screenshots: type, district, x, y (atlas units).
+// Positions come from lining each screenshot up with the place names on it.
+const SEEN=[
+  ['clothing','Décor District',715.2,598.2],['clothing','Stockyard',712.6,617.3],['clothing','La Perle',673.5,638.9],['clothing','La Perle',673.1,643.3],
+  ['gun','Stockyard',720.0,615.0],['gun','La Perle',666.3,650.8],
+  ['barber','Stockyard',718.0,617.6],['barber','La Perle',660.5,663.7],['barber','Bayside',697.2,659.5],
+  ['food','La Perle',670.8,645.6],['food','Crosstown',689.8,676.9],
+  ['tattoo','Stockyard',712.2,625.4],['gym','Bayside',713.6,637.7],['hospital','Rockridge',671.8,676.2]
+];
+SEEN.forEach(([type,district,x,y],i)=>{const t=TYPES[type];
+  PLACES.push({id:'g-'+(i+1),name:t.label,cat:t.cat,type,x,y,seen:`${district} · from the in-game map`,
+    text:`${t.label} in ${district}, placed from a screenshot of the in-game map.`})});
 
 let mine=[];
 try{mine=JSON.parse(localStorage.getItem('leonida-pins')||'[]')}catch(e){mine=[]}
