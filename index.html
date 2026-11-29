@@ -541,6 +541,7 @@ function draw(){
 // window ("overscan") and only redrawn when movement settles; while you drag or zoom, the drawn
 // picture is just moved and scaled with a GPU transform, which keeps it smooth.
 let BASE={x:0,y:0,w:1000,h:FRAME_H},AR=ATLAS_AR;
+const MIN_W=25; // narrowest view in map units: about 40× closer than the whole state
 let vb={...BASE},cvb=null,raf=0,settle=0;
 const wrapEl=document.getElementById('mapwrap');
 let W=1,H=1;
@@ -563,9 +564,9 @@ function live(){raf=0;if(!cvb){apply();return}
 function view(){if(!raf)raf=requestAnimationFrame(live);clearTimeout(settle);settle=setTimeout(apply,180)}
 function toSvg(clientX,clientY){const r=size(),s=scaleOf(vb);
   return {x:vb.x+vb.w/2+(clientX-r.left-W/2)/s,y:vb.y+vb.h/2+(clientY-r.top-H/2)/s}}
-function zoomAt(f,px,py){const nw=Math.max(90,Math.min(1600,vb.w*f));const k=nw/vb.w;
+function zoomAt(f,px,py){const nw=Math.max(MIN_W,Math.min(1600,vb.w*f));const k=nw/vb.w;
   vb={x:px-(px-vb.x)*k,y:py-(py-vb.y)*k,w:nw,h:nw*AR};view()}
-function zoomCenter(f){const nw=Math.max(90,Math.min(1600,vb.w*f)),cx=vb.x+vb.w/2,cy=vb.y+vb.h/2;
+function zoomCenter(f){const nw=Math.max(MIN_W,Math.min(1600,vb.w*f)),cx=vb.x+vb.w/2,cy=vb.y+vb.h/2;
   flyTo({x:cx-nw/2,y:cy-nw*AR/2,w:nw,h:nw*AR},280)}
 let anim;
 function flyTo(t,ms=550){cancelAnimationFrame(anim);clearTimeout(settle);const from={...vb},t0=performance.now(),dur=matchMedia('(prefers-reduced-motion: reduce)').matches?1:ms;
