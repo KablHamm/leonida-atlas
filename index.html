@@ -1,0 +1,806 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Leonida Atlas</title>
+<meta name="description" content="A fan-made interactive map of Leonida for GTA VI: every place on the official map, shops, collectibles and your own pins.">
+<meta name="theme-color" content="#b9dbe0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f2c38" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Leonida">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;font:14px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+img{max-width:100%}
+[hidden]{display:none!important}
+</style><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: full-height atlas — chart on the left, legend/index panel on the right (stacks under the map on phones) */
+:root{
+  --bg:#efe7d6; --panel:#f8f3e8; --ink:#1d2830; --muted:#5f6b70; --line:#d6cbb3;
+  --sea:#b9dbe0; --sea-grid:#a3cbd2; --land:#f1e4c3; --coast:#8a7a55;
+  --swamp:#a9c08f; --forest:#86a873; --lake:#9fcfd8; --road:#d9822b; --tarmac:#d9d3c4;
+  --accent:#e2502b; --accent-ink:#fff; --mine:#4a5866;
+  --display:"Bricolage Grotesque", "Arial Narrow", system-ui, sans-serif;
+  --body:"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0d1a20; --panel:#12232b; --ink:#e4ecee; --muted:#93a4aa; --line:#24404b;
+  --sea:#0f2c38; --sea-grid:#16394a; --land:#2a3a33; --coast:#5d7a68;
+  --swamp:#355040; --forest:#2f4f37; --lake:#1b4a5a; --road:#e39a4c; --tarmac:#3b4a48;
+  --accent:#ff7448; --accent-ink:#1a0d08; --mine:#7d8b97; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#0d1a20; --panel:#12232b; --ink:#e4ecee; --muted:#93a4aa; --line:#24404b;
+  --sea:#0f2c38; --sea-grid:#16394a; --land:#2a3a33; --coast:#5d7a68;
+  --swamp:#355040; --forest:#2f4f37; --lake:#1b4a5a; --road:#e39a4c; --tarmac:#3b4a48;
+  --accent:#ff7448; --accent-ink:#1a0d08; --mine:#7d8b97; color-scheme:dark;}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:14px;overflow:hidden}
+.app{height:100%;display:grid;grid-template-columns:minmax(0,1fr) 340px}
+.mapwrap{position:relative;min-width:0;overflow:hidden;background:var(--sea);touch-action:none}
+svg#map{width:100%;height:100%;display:block;cursor:grab;user-select:none}
+svg#map.dragging{cursor:grabbing}
+svg#map.dropping{cursor:crosshair}
+.ctrls{position:absolute;right:calc(12px + env(safe-area-inset-right,0px));top:12px;display:flex;flex-direction:column;gap:6px}
+.ctrls button{width:38px;height:38px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:600 18px var(--body);cursor:pointer}
+.ctrls button:hover{border-color:var(--accent)}
+.readout{position:absolute;left:calc(12px + env(safe-area-inset-left,0px));bottom:12px;font:12px var(--mono);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 8px;color:var(--muted);font-variant-numeric:tabular-nums}
+.banner{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:var(--accent);color:var(--accent-ink);font-weight:600;padding:7px 12px;border-radius:999px;font-size:13px;white-space:nowrap}
+aside{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0;min-width:0}
+.head{padding:18px max(16px,env(safe-area-inset-right,0px)) 12px 18px;border-bottom:1px solid var(--line)}
+h1{font:800 28px/1 var(--display);letter-spacing:-.01em;margin:0}
+.sub{color:var(--muted);margin:6px 0 0;font-size:13px}
+.tools{padding:12px 18px;display:flex;flex-direction:column;gap:10px;border-bottom:1px solid var(--line)}
+input,textarea{width:100%;box-sizing:border-box;font:14px var(--body);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 10px}
+input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:4px 10px;font:500 12px var(--body);cursor:pointer;display:flex;align-items:center;gap:6px}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.btn{border:0;background:var(--accent);color:var(--accent-ink);border-radius:7px;padding:9px 12px;font:600 13px var(--body);cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.scroll{overflow:auto;min-height:0;flex:1}
+.detail{padding:16px 18px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.detail h2{font:800 22px/1.05 var(--display);margin:0;text-wrap:balance}
+.meta{display:flex;gap:8px;flex-wrap:wrap;font:12px var(--mono);color:var(--muted)}
+.tag{border:1px solid var(--line);border-radius:4px;padding:1px 6px;text-transform:uppercase;letter-spacing:.06em;font-size:10.5px}
+.detail p{margin:0;line-height:1.5}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+ul.list{list-style:none;margin:0;padding:6px 0}
+ul.list button{width:100%;text-align:left;background:none;border:0;color:var(--ink);padding:9px 18px;display:grid;grid-template-columns:18px 1fr auto;gap:10px;align-items:center;cursor:pointer;font:14px var(--body)}
+ul.list button:hover,ul.list button.on{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+ul.list .ref{font:12px var(--mono);color:var(--muted)}
+.empty{padding:14px 18px;color:var(--muted)}
+.foot{padding:10px 18px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);line-height:1.45}
+/* map text */
+.lbl{font-family:var(--display);fill:var(--ink);paint-order:stroke;stroke:var(--land);stroke-width:3px;pointer-events:none}
+.lbl.sea{fill:var(--muted);stroke:var(--sea);font-style:italic;letter-spacing:.2em}
+.lbl.county{font-weight:800;letter-spacing:.18em;opacity:.38;stroke-width:0}
+.pin{cursor:pointer}
+.pin text{font:600 13px var(--body);fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:3.5px}
+.pin.sel circle.ring{stroke:var(--accent);stroke-width:3}
+select{width:100%;box-sizing:border-box;font:14px var(--body);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 10px}
+.types{display:flex;flex-direction:column;gap:6px;max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:7px;padding:8px;background:var(--bg)}
+.tgroup{font:600 10.5px var(--body);text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-top:2px}
+.trow{display:flex;flex-wrap:wrap;gap:5px}
+.tbtn{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:3px 9px 3px 3px;font:500 12px var(--body);cursor:pointer}
+.tbtn[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.tbtn svg,ul.list svg{flex:none;display:block}
+ul.list .dot{justify-self:center}
+svg.far .pin.t2:not(.sel) text,svg.far .pin.t3:not(.sel) text,svg.mid .pin.t3:not(.sel) text{display:none}
+pre{font:12px/1.45 var(--mono);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 10px;overflow:auto;white-space:pre;margin:6px 0 0}
+details summary{cursor:pointer;color:var(--muted);font-size:13px}
+@media (max-width:760px){
+  body{overflow:auto}
+  .app{grid-template-columns:1fr;grid-template-rows:58vh auto;height:auto}
+  aside{border-left:0;border-top:1px solid var(--line)}
+  .head,.tools,.detail,.foot{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  ul.list button{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  .scroll{overflow:visible}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="mapwrap" id="mapwrap">
+    <svg id="map" viewBox="0 0 1000 1366" preserveAspectRatio="xMidYMid meet" aria-label="Map of the state of Leonida"></svg>
+    <div class="ctrls">
+      <button id="zin" title="Zoom in" aria-label="Zoom in">+</button>
+      <button id="zout" title="Zoom out" aria-label="Zoom out">−</button>
+      <button id="zreset" title="Show whole state" aria-label="Show whole state">⤢</button>
+    </div>
+    <div class="readout" id="readout">Grid —</div>
+    <div class="banner" id="banner" hidden>Click the map to drop a pin</div>
+  </div>
+  <aside>
+    <div class="head">
+      <h1>Leonida Atlas</h1>
+      <p class="sub">A fan chart of GTA VI's state. Drag to pan, scroll or pinch to zoom. Grid squares match the official map.</p>
+    </div>
+    <div class="tools">
+      <input id="q" type="search" placeholder="Search places" aria-label="Search places">
+      <div class="chips" id="chips"></div>
+      <button class="btn" id="drop">Drop a pin</button>
+      <div class="row"><button class="btn ghost" id="impbtn">Import markers</button><button class="btn ghost" id="expbtn">Export my pins</button></div>
+      <div class="row"><button class="btn ghost" id="mapbtn">Use my own map image</button><button class="btn ghost" id="maprm" hidden>Remove image</button></div>
+      <input type="file" id="mapfile" accept="image/*" hidden>
+      <button class="btn ghost" id="framebtn" hidden>Switch pin alignment</button>
+      <p class="sub" id="mapnote">Have Rockstar's printable map? Load it here or drop it on the map and these pins line up on it. It stays in this browser.</p>
+    </div>
+    <div class="scroll">
+      <div id="detail"></div>
+      <ul class="list" id="list"></ul>
+    </div>
+    <div class="foot">Fan-made and unofficial; not affiliated with Rockstar Games. Place names and positions follow the official printable Leonida map; the coastline here is a simplified redraw. Your pins, imports and any map image you load stay in this browser.</div>
+  </aside>
+</div>
+
+<script>
+(function(){
+const NS="http://www.w3.org/2000/svg";
+const svg=document.getElementById('map');
+const FRAME_H=1366, ATLAS_AR=FRAME_H/1000;
+const CATS={
+  city:{label:'Cities & towns',color:'var(--accent)'},
+  region:{label:'Regions',color:'#3f8f5a'},
+  activity:{label:'Activities',color:'#c98a1c'},
+  landmark:{label:'Landmarks',color:'#2a8fa0'},
+  shop:{label:'Shops',color:'#8b5a2b'},
+  water:{label:'Water',color:'#3b7dd8'},
+  area:{label:'Areas',color:'#8a6bbf'},
+  safehouse:{label:'Safehouses',color:'#7a52b8'},
+  collectible:{label:'Collectibles',color:'#d4458a'},
+  mine:{label:'My pins',color:'var(--mine)'}
+};
+// Pin types: each has its category (colour) and a simple white symbol drawn in a 10×10 box
+const C=(x,y,r)=>`M${x-r},${y}a${r},${r} 0 1,0 ${2*r},0a${r},${r} 0 1,0 ${-2*r},0`;
+const TYPES={
+  gun:{label:'Gun store',cat:'shop',s:C(0,0,3)+'M0,-4.8V-1.8M0,1.8V4.8M-4.8,0H-1.8M1.8,0H4.8'},
+  clothing:{label:'Clothing store',cat:'shop',f:'M-4.5,-2.5L-2,-4.5L-1,-3.5H1L2,-4.5L4.5,-2.5L3.2,-.8L2.4,-1.4V4.2H-2.4V-1.4L-3.2,-.8Z'},
+  barber:{label:'Barber',cat:'shop',s:C(-2.4,3,1.3)+C(2.4,3,1.3)+'M-1.6,2L3,-4.4M1.6,2L-3,-4.4'},
+  tattoo:{label:'Tattoo parlour',cat:'shop',f:'M0,-4.5C2.5,-1 3.5,.5 3.5,1.8A3.5,3.5 0 0 1 -3.5,1.8C-3.5,.5 -2.5,-1 0,-4.5Z'},
+  mod:{label:'Mod shop',cat:'shop',s:'M-3.8,3.8L.6,-.6'+C(2.1,-2.1,1.9)},
+  store:{label:'Store',cat:'shop',f:'M-3.5,-1.5H3.5L3,4H-3Z',s:'M-1.6,-1.5V-2.6A1.6,1.6 0 0 1 1.6,-2.6V-1.5'},
+  food:{label:'Food & drink',cat:'shop',s:'M-2,-4.5V4.5M-3.2,-4.5V-1.6Q-2,0 -.8,-1.6V-4.5M2.2,4.5V-4.5Q3.8,-2.4 2.2,.2'},
+  flamingo:{label:'Cocaine flamingo',cat:'collectible',f:C(1.4,1.2,2.3),s:'M-.6,.2Q-3.4,-1 -2.2,-3.6Q-1,-5 .6,-4M1.4,3.4V5'},
+  shipwreck:{label:'Shipwreck',cat:'collectible',s:C(0,-3.6,1.1)+'M0,-2.5V4M-3.5,1.4Q-3,4 0,4Q3,4 3.5,1.4M-2,-.8H2'},
+  stunt:{label:'Stunt jump',cat:'collectible',f:'M-4.5,4.2H4.5V-.8Z',s:'M-3.6,-.6Q-1.5,-4.8 2.4,-4.2M2.4,-4.2L.8,-5.2M2.4,-4.2L1.3,-2.8'},
+  watch:{label:'Luxury watch',cat:'collectible',s:C(0,0,3)+'M0,0V-1.7M0,0H1.4M-1.4,-2.8V-4.8H1.4V-2.8M-1.4,2.8V4.8H1.4V2.8'},
+  card:{label:'Collectible card',cat:'collectible',s:'M-2.8,-4H2.8V4H-2.8Z',f:'M0,-1.8L1.4,0L0,1.8L-1.4,0Z'},
+  hoop:{label:'Basketball hoop',cat:'collectible',s:C(0,0,4)+'M-4,0H4M0,-4V4'},
+  scan:{label:'WAiNK scan',cat:'collectible',s:'M-2.6,-4.5H2.6V4.5H-2.6ZM-1,3.1H1'},
+  other:{label:'Other collectible',cat:'collectible',f:'M0,-4.5L4,0L0,4.5L-4,0Z'},
+  race:{label:'Race track',cat:'activity',s:'M-3.5,4.5V-4.5M-3.5,-4.5H3.5V-.5H-3.5',f:'M-3.5,-4.5H0V-2.5H-3.5ZM0,-2.5H3.5V-.5H0Z'},
+  golf:{label:'Golf',cat:'activity',s:'M-1,4V-4.5M-3.5,4H2.5',f:'M-1,-4.5L3.5,-3L-1,-1.5Z'},
+  meditation:{label:'Meditation spot',cat:'activity',s:C(0,0,3.8),f:C(0,0,1.5)},
+  range:{label:'Shooting range',cat:'activity',s:C(0,0,4)+C(0,0,2.2),f:C(0,0,.9)},
+  activity:{label:'Other activity',cat:'activity',f:'M-1.4,-4.5H1.4L.8,1.2H-.8Z'+C(0,3.3,1.1)},
+  safehouse:{label:'Safehouse',cat:'safehouse',f:'M0,-4.5L4.5,-.5H3V4H-3V-.5H-4.5Z'},
+  garage:{label:'Garage',cat:'safehouse',f:'M-4.5,1.5V-.5L-3,-3H3L4.5,-.5V1.5Z'+C(-2.6,2.2,1.2)+C(2.6,2.2,1.2)},
+  landmark:{label:'Landmark',cat:'landmark',f:'M0,-4.8L1.2,-1.5H4.6L1.9,.6L2.9,4L0,2L-2.9,4L-1.9,.6L-4.6,-1.5H-1.2Z'},
+  city:{label:'Town or district',cat:'city',f:'M-4,4V-1H-1V-4.5H3.5V4Z'},
+  note:{label:'Note',cat:'mine',f:C(0,0,2.2)}
+};
+const TYPE_GROUPS=[['Shops',['gun','clothing','barber','tattoo','mod','store','food']],
+  ['Collectibles',['flamingo','shipwreck','stunt','watch','card','hoop','scan','other']],
+  ['Activities',['race','golf','meditation','range','activity']],
+  ['Places',['safehouse','garage','landmark','city','note']]];
+function glyph(type,parent){const t=TYPES[type];
+  if(t.f)el('path',{d:t.f,fill:'#ffffff'},parent);
+  if(t.s)el('path',{d:t.s,fill:'none',stroke:'#ffffff','stroke-width':1.3,'stroke-linecap':'round','stroke-linejoin':'round'},parent)}
+function iconHTML(type,size=18){const t=TYPES[type];
+  return `<svg viewBox="-12 -12 24 24" width="${size}" height="${size}" aria-hidden="true"><circle r="11" fill="${CATS[t.cat].color}"/><g transform="scale(1.25)">${t.f?`<path d="${t.f}" fill="#ffffff"/>`:''}${t.s?`<path d="${t.s}" fill="none" stroke="#ffffff" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>`:''}</g></svg>`}
+const isMine=p=>!!p.mine||p.cat==='mine';
+const KW=[[/flamingo/,'flamingo'],[/shipwreck|wreck/,'shipwreck'],[/stunt|jump/,'stunt'],[/watch/,'watch'],[/\bcards?\b/,'card'],[/hoop|basketball/,'hoop'],[/wai?nk|scan/,'scan'],
+  [/ammu|gun|weapon/,'gun'],[/cloth|fashion|apparel|souvenir/,'clothing'],[/barber|hair|salon/,'barber'],[/tattoo|\bink\b/,'tattoo'],[/mod shop|customs|tuning|\bmods?\b/,'mod'],
+  [/garage/,'garage'],[/safe ?house|motel|apartment/,'safehouse'],[/race|raceway|speedway/,'race'],[/golf/,'golf'],[/meditat/,'meditation'],[/shooting|range/,'range'],
+  [/restaurant|food|diner|cafe|\bbar\b/,'food'],[/store|shop|market|gas station/,'store']];
+function typeFrom(...vals){for(const s of vals){if(s==null||s==='')continue;const v=String(s).toLowerCase().trim();
+    if(TYPES[v])return v;for(const k in TYPES)if(TYPES[k].label.toLowerCase()===v)return k;
+    for(const [re,k] of KW)if(re.test(v))return k}
+  return null}
+// Positions are in a 1000-wide frame matching the official printable map's proportions.
+const PLACES=[
+  {id:'vice-city',name:'Vice City',cat:'city',x:669,y:710,major:1,seen:'Vice-Dale County',
+   text:"Leonida's biggest city, based on Miami, spreading along the east coast. Districts include Downtown, Little Cuba, Crosstown, Rockridge and La Perle, with the airport to the west."},
+  {id:'vice-beach',name:'Vice Beach',cat:'city',x:850,y:668,major:1,seen:'Vice-Dale County',
+   text:"The barrier island across the bay from Vice City, based on Miami Beach. Washington Beach in the north, Ocean Beach in the south. The Shore Court Garage safehouse is on Shore Drive."},
+  {id:'washington-beach',name:'Washington Beach',cat:'landmark',x:864,y:606,seen:'Vice Beach',
+   text:"The northern end of Vice Beach, facing the Atlantic."},
+  {id:'ocean-beach',name:'Ocean Beach',cat:'landmark',x:862,y:714,seen:'Vice Beach',
+   text:"The southern beach district of Vice Beach, with its hotel strip on Shore Drive."},
+  {id:'port-vc',name:'Port Vice City',cat:'landmark',x:805,y:760,seen:'Vice-Dale County',
+   text:"The container and cruise port on the islands south-east of downtown."},
+  {id:'vcia',name:'Vice City International Airport',cat:'landmark',x:564,y:779,seen:'Vice-Dale County',
+   text:"VCIA, the state's main airport, on the western edge of Vice City."},
+  {id:'leaf-links',name:'Leaf Links',cat:'activity',x:773,y:570,seen:'Vice-Dale County',
+   text:"An island golf club just north of the city, home of the Leaf Links Golf Challenge."},
+  {id:'vinewood',name:'Vinewood Beach',cat:'activity',x:768,y:462,seen:'Leonard County',
+   text:"A beach north of Vice City near Waning Sands, with a seaside meditation spot."},
+  {id:'waning-sands',name:'Waning Sands',cat:'city',x:735,y:434,seen:'Leonard County',
+   text:"A coastal town north of Vice City, between Richard Barebone State Park and Vinewood Beach."},
+  {id:'belville',name:'Belville',cat:'city',x:656,y:541,seen:'Leonard County',
+   text:"A suburban town between Ambrosia and Vice City, along Route 62."},
+  {id:'millport',name:'Millport',cat:'city',x:657,y:314,seen:'North Leonard County',
+   text:"A small town in the north-east, near the Mount Haines Country Club."},
+  {id:'barebone',name:'Richard Barebone State Park',cat:'landmark',x:714,y:362,seen:'Leonard County',
+   text:"A coastal state park in the north-east of the state."},
+  {id:'lake-leonida',name:'Lake Leonida',cat:'landmark',x:604,y:427,seen:'Leonard County',
+   text:"The big freshwater lake in the middle of the state, based on Lake Okeechobee."},
+  {id:'ambrosia',name:'Ambrosia',cat:'city',x:553,y:487,major:1,seen:'Leonard County',
+   text:"An industrial sugar town just west of Lake Leonida. Quieter and rougher than the coast, with a biker presence."},
+  {id:'ambrosia-raceway',name:'Ambrosia Raceway Park',cat:'activity',x:540,y:416,seen:'North Kelly County',
+   text:"A racing venue north-west of Ambrosia."},
+  {id:'thrillbilly',name:'Thrillbilly Mud Club',cat:'activity',x:480,y:430,seen:'Kelly County',
+   text:"An off-road mud track. Counts toward the Repair Vehicle cheat."},
+  {id:'kalaga',name:'Mount Kalaga National Park',cat:'region',x:497,y:309,major:1,seen:'Lummox County',
+   text:"Forested hills across the north of the state, with a reservoir, lookout peak, Spanish ruins and trails. Hunting, off-roading and the outdoors."},
+  {id:'grayson',name:'Grayson',cat:'city',x:379,y:298,seen:'Lummox County',
+   text:"A small town on the western edge of the Kalaga hills."},
+  {id:'bonanza',name:'Bonanza',cat:'city',x:480,y:193,seen:'Lummox County',
+   text:"A town on the far north coast near the Moreau River."},
+  {id:'hyde',name:'Hyde Island',cat:'landmark',x:574,y:157,seen:'Lummox County',
+   text:"An island off the north coast."},
+  {id:'gellhorn',name:'Port Gellhorn',cat:'city',x:304,y:488,major:1,seen:'Kelly County',
+   text:"A faded Gulf Coast town on the west shore, based on Panama City. The Starlet Motel safehouse, a fun fair and a race circuit."},
+  {id:'gellhorn-raceway',name:'Gellhorn Raceway',cat:'activity',x:299,y:596,seen:'Kelly County',
+   text:"Port Gellhorn's race circuit. Counts toward the Repair Vehicle cheat."},
+  {id:'draper',name:'Draper Island',cat:'city',x:245,y:408,seen:'Kelly County',
+   text:"An island town just north-west of Port Gellhorn."},
+  {id:'zephyr',name:'Zephyr Islands',cat:'landmark',x:249,y:348,seen:'Gulf coast',
+   text:"Small islands off the north-west coast."},
+  {id:'prison',name:'Leonida State Prison',cat:'landmark',x:402,y:630,seen:'Kelly County',
+   text:"The state prison, inland south of Gellhorn."},
+  {id:'buckskin',name:'Buckskin Swamp',cat:'region',x:478,y:642,seen:'Kelly County',
+   text:"A swamp in the middle of the state, north of Route 404."},
+  {id:'capri',name:'Capri',cat:'city',x:287,y:721,major:1,seen:'West coast',
+   text:"A Gulf Coast town on the west side, at the end of Route 183."},
+  {id:'quarry',name:'Breakwater Quarry',cat:'landmark',x:432,y:796,seen:'West Vice-Dale',
+   text:"A large quarry west of the airport."},
+  {id:'grassrivers',name:'Grassrivers',cat:'region',x:449,y:906,major:1,seen:'Mariana County',
+   text:"The state's huge wetland, based on the Everglades, across the south-west. Sawgrass, mangroves, airboats and alligators."},
+  {id:'watson-bay',name:'Watson Bay',cat:'city',x:430,y:962,seen:'Mariana County',
+   text:"A Grassrivers town on the south-west coast. The Paradise Garage safehouse is here."},
+  {id:'hamlet',name:'Hamlet',cat:'city',x:559,y:937,major:1,seen:'South Vice-Dale',
+   text:"A town south of Vice City with Boone Speedway and the Hamlet Correctional Institution."},
+  {id:'boone',name:'Boone Speedway',cat:'activity',x:548,y:956,seen:'Hamlet',
+   text:"A race track in Hamlet. Ten race wins across the three tracks unlock the Repair Vehicle cheat."},
+  {id:'corsair',name:'Corsair Key',cat:'landmark',x:674,y:1010,seen:'South-east coast',
+   text:"A key off the south-east coast with a dolphin sculpture you can scan with the WAiNK app."},
+  {id:'keys',name:'Leonida Keys',cat:'region',x:395,y:1228,major:1,seen:'South',
+   text:"The island chain across the south, linked by Route 1A from Key Lento to Southwind and Mile Zero Air Station."},
+  {id:'key-lento',name:'Key Lento',cat:'city',x:567,y:1137,seen:'Leonida Keys',
+   text:"The first big key south of the mainland. Jason's house is here."},
+  {id:'southwind',name:'Southwind',cat:'city',x:327,y:1168,seen:'Leonida Keys',
+   text:"The town at the western end of the Keys."},
+  {id:'mile-zero',name:'Mile Zero Air Station',cat:'landmark',x:277,y:1189,seen:'Leonida Keys',
+   text:"A military air station on the last island of the Keys."}
+];
+// Every other label on the official printable map: name, category, x, y, area
+const EXTRA=[
+['Saint Attaway Islands','landmark',527,179,'North coast'],['Frampton Islands','landmark',642,199,'North-east coast'],
+['Partridge Bay','water',628,158,'North coast'],['Okchilolta Bay','water',435,176,'North coast'],
+['Featherstone Islands','landmark',379,214,'North-west coast'],['Moreau','city',516,225,'Lummox County'],
+['Moreau River','water',560,198,'Lummox County'],['MacAlister Gold Mine','landmark',469,230,'Lummox County'],
+['East Lummox County','area',635,242,'Lummox County'],['Tallaloka Lakeside Resort','landmark',601,249,'Lummox County'],
+['Sai Malo Bay','water',331,292,'North-west coast'],['South West Lummox County','area',386,328,'Lummox County'],
+['Millport Basin','water',739,309,'North-east coast'],['Little Hardin Island','landmark',773,338,'North-east coast'],
+['North Leonard County','area',596,345,'Leonard County'],['Mount Haines Country Club','activity',663,372,'Leonard County'],
+['North Kelly County','area',490,383,'Kelly County'],['Red Apple Orchard','landmark',350,398,'Kelly County'],
+['Manifest Canyon','landmark',389,403,'Kelly County'],['Draper Bay','water',253,470,'Gulf coast'],
+['Wild Hog Airfield','landmark',266,514,'Kelly County'],['Wild Hog Point','landmark',246,531,'Gulf coast'],
+['Frogswater','city',443,470,'Kelly County'],['Ambrosia Rodeo Association','activity',529,451,'Leonard County'],
+['Allied Crystal','landmark',546,509,'Ambrosia'],['Hower Dairy','landmark',454,514,'Kelly County'],
+['Tucker Citrus Farm','landmark',471,523,'Kelly County'],['Chateau Cellars','landmark',632,520,'Leonard County'],
+['Evergreen Mall','landmark',717,470,'Waning Sands'],['Sabal Palms','city',702,441,'Leonard County'],
+['Sandbars','landmark',141,553,'Gulf of Leonida'],['Borrachero Sound','water',225,560,'Gulf coast'],
+['Crude Islands','landmark',188,598,'Gulf of Leonida'],['Emerald Springs','city',459,574,'Kelly County'],
+['South Leonard County','area',606,591,'Leonard County'],['Gellhorn','city',351,611,'Kelly County'],
+['Decor District','city',724,592,'Vice City'],['Washington Island','landmark',828,592,'Vice City bay'],
+['Renmarch Isle','landmark',796,605,'Vice City bay'],['Oldby Island','landmark',835,623,'Vice City bay'],
+['Stockyard','city',723,613,'Vice City'],['La Perle','city',678,634,'Vice City'],['Bayside','city',717,645,'Vice City'],
+['Rialto Islands','landmark',765,639,'Vice City bay'],['Casanova Island','landmark',796,647,'Vice City bay'],
+['Catalan Island','landmark',746,659,'Vice City bay'],['Vespucci Island','landmark',773,664,'Vice City bay'],
+['Salton Memorial Island','landmark',782,680,'Vice City bay'],['Starfish Island','landmark',784,702,'Vice City bay'],
+['Waxman Island','landmark',768,729,'Vice City bay'],['Rockridge','city',651,680,'Vice City'],
+['Crosstown','city',697,678,'Vice City'],['Sahara Arena','landmark',717,704,'Vice City'],['Balsero','city',584,683,'Vice City'],
+['Capri Sound','water',215,692,'Gulf coast'],['Belpoint','landmark',174,750,'Gulf of Leonida'],
+['South Kelly County','area',394,690,'Kelly County'],['West Vice-Dale County','area',444,732,'Vice-Dale County'],
+['Little Cuba','city',659,728,'Vice City'],['Downtown','city',700,731,'Vice City'],['Salton','city',620,739,'Vice City'],
+['Nehrling River','water',380,757,'Grassrivers'],['Catalan Bay','water',830,788,'Vice City'],
+['Dalton Island','landmark',864,813,'Vice City'],['Tequesta','city',673,813,'Vice City'],
+['Tequesta Retreat','landmark',727,809,'Vice City'],['Bobcat Bight','water',275,809,'Gulf coast'],
+['Big Pine','city',393,851,'Grassrivers'],['Sahara Network Data Center','landmark',459,850,'Grassrivers'],
+['Bluegrass','city',560,864,'Vice-Dale County'],['Vice City Oceanarium','landmark',738,839,'Vice City'],
+['Courtland Park','city',714,859,'Vice City'],['Gloriana Key','landmark',796,854,'Vice City'],
+['Peacock Bay','city',663,873,'Vice City'],['Catalan Key','landmark',725,878,'Vice City'],
+['Bobcat Key','landmark',328,874,'Gulf coast'],['Henry J. Edwards Airport','landmark',362,900,'Grassrivers'],
+['Southside','city',623,888,'Vice City'],['Peacock Estates','city',659,902,'Vice City'],
+['Paradise RV Park','landmark',470,929,'Grassrivers'],['South Vice-Dale','area',616,926,'Vice-Dale County'],
+['Hamlet Correctional Institution','landmark',550,919,'Hamlet'],['Power station','landmark',628,972,'South Vice-Dale'],
+['Peregrine Bay','water',640,1005,'South-east coast'],['Pelican Valley','city',520,1001,'Mariana County'],
+['Leonida Bay','water',376,1040,'South coast'],['Shoeless Keys','landmark',604,1037,'Leonida Keys'],
+['Cottonmouth Lake','water',509,1048,'Mariana County'],['Gannet Bay','water',560,1076,'South coast'],
+['Riquezas Keys','landmark',217,1134,'Leonida Keys'],['Goose Key','landmark',277,1158,'Leonida Keys'],
+['Permit Keys','landmark',364,1153,'Leonida Keys'],['Maroon Key','landmark',449,1175,'Leonida Keys'],
+['Abisko Key','landmark',449,1219,'Leonida Keys'],['Leonida Straits','water',297,1281,'South']
+];
+const DEF={city:'A town or district',area:'Part of the county',landmark:'A landmark',water:'A bay, river or lake',activity:'An activity spot'};
+EXTRA.forEach(([name,cat,x,y,area])=>PLACES.push({id:'x-'+name.toLowerCase().replace(/[^a-z0-9]+/g,'-'),name,cat,x,y,seen:area,text:`${DEF[cat]} named on the official Leonida map.`}));
+
+// Shops that player guides place by district. Guides give the district, not the exact spot,
+// so each is set just beside that district's label: name, type, district pin id, extra note
+const SHOPS=[
+  ['Woodhatch','Gun store','capri','One of the six Expanded-stock gun stores.'],
+  ["Phil's Ammu-Nation",'Gun store','x-southside','Expanded stock.'],
+  ['Vice City Firearms','Gun store','x-salton',''],
+  ['Prestige Firearms','Gun store','ocean-beach','Expanded stock.'],
+  ['Pawn & Gun – Crosstown','Gun store','x-crosstown',''],
+  ['Tactical Outlet Guns','Gun store','belville',''],
+  ['Rusty Willis Jr.','Gun store','kalaga','A hunting store near Kalaga Reservoir.'],
+  ['Gellhorn Outfitters','Gun store','gellhorn',''],
+  ['Pawn & Gun – Port Gellhorn','Gun store','gellhorn','Only some guides list this one.'],
+  ['Hamlet Traders','Gun store','hamlet',''],
+  ['Tequesta Guns & Ammo','Gun store','x-tequesta',''],
+  ['Richardson Hunting Supplies','Gun store','x-big-pine','Guides disagree: some put it in North Mariana instead.'],
+  ['Stock 305','Clothing','x-stockyard','Ultimate Edition only.'],
+  ['Ferruccio Tucci','Clothing','x-decor-district','Designer fashion.'],
+  ['Lost Mines Souvenirs','Clothing','grassrivers','Souvenirs and casual wear.'],
+  ['Wonder Whale','Clothing','key-lento','Souvenirs and swimwear.'],
+  ["Kurt's Barber Shop",'Barber','hamlet','On Route 61.'],
+  ["Sara's Unisex Salon",'Barber','hamlet','Ultimate Edition only.'],
+  ['Captain Starlings','Barber','ambrosia',''],
+  ['The Old Mill Barber Shop','Barber','millport',''],
+  ['Electric Fang Tattoo','Tattoo','x-stockyard','Ultimate Edition only.'],
+  ['The Inked Mermaid','Tattoo','key-lento','']
+];
+const shopAt={};
+SHOPS.forEach(([name,type,anchor,extra])=>{const a=PLACES.find(p=>p.id===anchor);if(!a)return;
+  const n=shopAt[anchor]=(shopAt[anchor]||0)+1,ang=n*2.4+.6,r=9+3*Math.sqrt(n);
+  PLACES.push({id:'s-'+name.toLowerCase().replace(/[^a-z0-9]+/g,'-'),name,cat:'shop',type:typeFrom(type),
+    x:Math.round((a.x+Math.cos(ang)*r)*10)/10,y:Math.round((a.y+Math.sin(ang)*r)*10)/10,seen:`${type} · ${a.name}`,
+    text:`${type} in ${a.name}. ${extra?extra+' ':''}Guides only give the district, so this pin sits beside the ${a.name} label rather than on the door.`})});
+// Give the official places their matching pin symbol
+const PRESET_TYPES={'gellhorn-raceway':'race',boone:'race',thrillbilly:'race','ambrosia-raceway':'race','leaf-links':'golf',
+  'x-mount-haines-country-club':'golf',vinewood:'meditation','x-ambrosia-rodeo-association':'activity'};
+PLACES.forEach(p=>{if(!p.type){if(PRESET_TYPES[p.id])p.type=PRESET_TYPES[p.id];else if(p.cat==='city')p.type='city'}});
+
+let mine=[];
+try{mine=JSON.parse(localStorage.getItem('leonida-pins')||'[]')}catch(e){mine=[]}
+const save=()=>{try{localStorage.setItem('leonida-pins',JSON.stringify(mine))}catch(e){}};
+let mapMode='atlas',customURL=null;
+// 'shared' pins are stored in atlas units and shown on both the fan map and your map image
+// How a loaded image is framed: 'full' = the whole printable map with its border,
+// 'inner' = cropped to the map area inside the border (in atlas units: starts at 32.1, 933 wide, 1300 tall)
+let frameMode='full';
+const IN={ox:32.1,oy:32.1,w:933,h:1300};
+function fromAtlas(x,y){if(mapMode!=='custom')return [x,y];
+  if(frameMode==='inner')return [(x-IN.ox)/IN.w*1000,(y-IN.oy)/IN.h*BASE.h];
+  return [x,y*BASE.h/FRAME_H]}
+function toAtlas(x,y){if(mapMode!=='custom')return [x,y];
+  if(frameMode==='inner')return [x/1000*IN.w+IN.ox,y/BASE.h*IN.h+IN.oy];
+  return [x,y*FRAME_H/BASE.h]}
+const all=()=>{const sc=p=>{const [x,y]=fromAtlas(p.x,p.y);return x===p.x&&y===p.y?p:{...p,x,y}};
+  return PLACES.map(sc).concat(mine.filter(p=>p.map==='shared').map(sc),mine.filter(p=>p.map!=='shared'&&(p.map||'atlas')===mapMode))};
+
+// Official map grid: columns 1–9, rows A–M, 32 units of margin, ~103.8-unit squares
+const ROWS='ABCDEFGHIJKLM',CELL=103.8,OFF=32;
+const grid=(px,py)=>{const [x,yy]=toAtlas(px,py);
+  const c=Math.max(1,Math.min(9,Math.floor((x-OFF)/CELL)+1));const r=ROWS[Math.max(0,Math.min(12,Math.floor((yy-OFF)/CELL)))];return r+c};
+
+function smooth(p){const n=p.length;let d=`M${p[0][0]},${p[0][1]}`;
+  for(let i=0;i<n;i++){const p0=p[(i-1+n)%n],p1=p[i],p2=p[(i+1)%n],p3=p[(i+2)%n];
+    d+=`C${(p1[0]+(p2[0]-p0[0])/6).toFixed(1)},${(p1[1]+(p2[1]-p0[1])/6).toFixed(1)} ${(p2[0]-(p3[0]-p1[0])/6).toFixed(1)},${(p2[1]-(p3[1]-p1[1])/6).toFixed(1)} ${p2[0]},${p2[1]}`}
+  return d+'Z'}
+// Simplified mainland outline
+const LAND=[[540,137],[615,147],[656,225],[676,287],[717,321],[724,383],[740,444],[770,470],[745,546],[765,587],[751,642],[758,697],[792,772],[751,820],[683,854],[656,902],[635,970],[601,1011],[574,1052],[519,1066],[478,1045],[423,1038],[383,1018],[355,970],[321,915],[301,854],[294,792],[253,745],[246,697],[287,673],[260,615],[253,567],[287,526],[268,492],[294,437],[328,383],[355,321],[383,273],[417,225],[464,178],[505,147]];
+// Islands: cx, cy, rx, ry, rotation
+const ISLES=[[850,669,31,89,4],[772,570,24,20,0],[854,813,27,20,0],[242,410,38,24,0],[581,1093,10,27,30],[553,1148,10,27,50],[505,1185,27,7,-15],[444,1202,31,8,0],[383,1192,27,7,10],[330,1172,22,10,0],[273,1182,58,38,-20],[581,154,34,12,0],[635,191,20,24,0],[369,205,41,10,-30],[260,348,14,10,0],[137,546,10,41,10],[178,594,14,7,0],[184,738,17,41,-10],[205,1134,20,7,0],[674,1010,8,22,25]];
+// Highways (t: i = interstate, us = US route, st = state route) and local roads
+const HWY=[
+  {n:'404',t:'i',d:"M300,480 C310,560 318,640 321,700 C380,712 450,712 500,712 C560,712 620,712 669,710"},
+  {n:'35',t:'us',d:"M553,300 C553,360 553,403 553,460 C551,540 550,620 550,680 C556,760 590,840 615,905 C640,940 655,965 650,985"},
+  {n:'97',t:'i',d:"M705,330 C725,400 742,470 744,520 C735,575 700,630 677,661 C665,720 655,780 645,823"},
+  {n:'297',t:'i',d:"M330,420 C380,380 430,368 480,365 C520,362 545,350 553,330"},
+  {n:'628',t:'us',d:"M553,330 C590,300 630,280 680,270 C700,280 705,300 705,330"},
+  {n:'183',t:'us',d:"M321,700 C330,760 360,800 400,840 C430,870 460,900 500,925"},
+  {n:'62',t:'st',d:"M330,560 C420,545 500,540 553,540 C600,540 640,541 700,545"},
+  {n:'82',t:'us',d:"M321,760 C350,820 375,860 393,880 C410,895 430,910 430,962"},
+  {n:'1A',t:'st',d:"M650,985 C645,1010 630,1030 610,1055 C595,1075 590,1085 581,1093 C555,1145 480,1185 380,1190 C340,1190 300,1185 273,1182"}
+];
+const LOCAL=["M379,298 C400,320 430,350 480,365","M480,196 C500,230 530,280 553,300","M282,722 C300,712 310,705 321,700",
+  "M430,962 C470,940 520,930 559,935","M700,640 C760,640 800,648 828,650","M705,730 C760,735 800,730 835,725",
+  "M245,408 C270,420 290,440 300,480","M657,314 C680,330 700,345 705,350","M443,470 C480,475 520,480 553,487",
+  "M459,574 C500,560 530,545 553,540","M520,1001 C540,970 555,950 559,935","M393,851 C420,850 440,860 460,880",
+  "M351,611 C330,640 322,670 321,700","M735,436 C725,420 715,400 705,380"];
+const COUNTIES=[['LUMMOX COUNTY',497,262],['KELLY COUNTY',423,541],['LEONARD COUNTY',690,492],['VICE-DALE COUNTY',721,786],['MARIANA COUNTY',411,1000]];
+const SEALBL=[['GULF OF LEONIDA',130,873,15],['ATLANTIC OCEAN',880,434,15]];
+
+function el(tag,attrs,parent){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(parent)parent.appendChild(e);return e}
+// Seeded randomness so the hand-drawn wobble is the same on every load
+const rnd=(s=>()=>{s=(s*16807)%2147483647;return (s-1)/2147483646})(20261119);
+function rough(pts,amp,div){const out=[],n=pts.length;
+  for(let i=0;i<n;i++){const a=pts[i],b=pts[(i+1)%n],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1,nx=-dy/L,ny=dx/L;
+    for(let k=0;k<div;k++){const t=k/div,j=k?(rnd()-.5)*2*amp:0;out.push([+(a[0]+dx*t+nx*j).toFixed(1),+(a[1]+dy*t+ny*j).toFixed(1)])}}
+  return out}
+function blob(cx,cy,rx,ry,rot=0,amp=.15,n=16){const r=rot*Math.PI/180,c=Math.cos(r),s=Math.sin(r),pts=[];
+  for(let i=0;i<n;i++){const a=i/n*Math.PI*2,k=1+(rnd()-.5)*2*amp,x=Math.cos(a)*rx*k,y=Math.sin(a)*ry*k;
+    pts.push([+(cx+x*c-y*s).toFixed(1),+(cy+x*s+y*c).toFixed(1)])}
+  return smooth(pts)}
+function meander(pts,amp){const p=[];
+  for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1;
+    for(let k=0;k<6;k++){const t=k/6,j=k?(rnd()-.5)*2*amp:0;p.push([a[0]+dx*t-dy/L*j,a[1]+dy*t+dx/L*j])}}
+  p.push(pts[pts.length-1]);
+  let d=`M${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}`;
+  for(let i=0;i<p.length-1;i++){const p0=p[Math.max(0,i-1)],p1=p[i],p2=p[i+1],p3=p[Math.min(p.length-1,i+2)];
+    d+=`C${(p1[0]+(p2[0]-p0[0])/6).toFixed(1)},${(p1[1]+(p2[1]-p0[1])/6).toFixed(1)} ${(p2[0]-(p3[0]-p1[0])/6).toFixed(1)},${(p2[1]-(p3[1]-p1[1])/6).toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`}
+  return d}
+// Road signage keeps its own fixed colours so it reads the same in both themes
+function shield(parent,h,x,y){const g=el('g',{transform:`translate(${x.toFixed(1)} ${y.toFixed(1)})`},parent),w=h.n.length>2?17:13;
+  if(h.t==='i')el('path',{d:`M${-w/2},-6H${w/2}V2Q${w/2},6 0,7.5Q${-w/2},6 ${-w/2},2Z`,fill:'#2f5cab',stroke:'#ffffff','stroke-width':.8},g);
+  else if(h.t==='us')el('rect',{x:-w/2,y:-6,width:w,height:12,rx:2.5,fill:'#ffffff',stroke:'#1d2830','stroke-width':.8},g);
+  else el('circle',{r:6.8,fill:'#ffffff',stroke:'#1d2830','stroke-width':.8},g);
+  const t=el('text',{y:2.6,'text-anchor':'middle','font-size':h.n.length>2?6.2:7,'font-weight':700,'font-family':'IBM Plex Sans, system-ui, sans-serif',fill:h.t==='i'?'#ffffff':'#1d2830'},g);t.textContent=h.n}
+
+function draw(){
+  const defs=el('defs',{},svg);
+  const gp=el('pattern',{id:'grid',x:OFF,y:OFF,width:CELL,height:CELL,patternUnits:'userSpaceOnUse'},defs);
+  el('path',{d:`M${CELL} 0H0V${CELL}`,fill:'none',stroke:'var(--sea-grid)','stroke-width':1},gp);
+  const sp=el('pattern',{id:'reeds',width:9,height:7,patternUnits:'userSpaceOnUse'},defs);
+  el('path',{d:'M1.5 6.5l1.3-3.5M4.5 6.5V2.2M7.5 6.5l-1.3-3.5',stroke:'var(--forest)','stroke-width':.7,fill:'none'},sp);
+  const fp=el('pattern',{id:'trees',width:9,height:9,patternUnits:'userSpaceOnUse'},defs);
+  el('circle',{cx:2.5,cy:2.5,r:1.9,fill:'var(--forest)'},fp);el('circle',{cx:7,cy:6.5,r:1.9,fill:'var(--forest)'},fp);
+  const fd=el('pattern',{id:'fields',width:16,height:16,patternUnits:'userSpaceOnUse',patternTransform:'rotate(8)'},defs);
+  el('rect',{x:.5,y:.5,width:7,height:7,fill:'var(--forest)',opacity:.22},fd);
+  el('rect',{x:8.5,y:8.5,width:7,height:7,fill:'var(--coast)',opacity:.14},fd);
+  el('rect',{x:8.5,y:.5,width:7,height:7,fill:'var(--swamp)',opacity:.3},fd);
+  const streets=(id,ang,s)=>{const p=el('pattern',{id,width:s,height:s,patternUnits:'userSpaceOnUse',patternTransform:`rotate(${ang})`},defs);
+    el('rect',{width:s,height:s,fill:'var(--tarmac)'},p);el('rect',{x:.7,y:.7,width:s-1.4,height:s-1.4,fill:'var(--land)',opacity:.6},p)};
+  const landD=smooth(rough(LAND,3.2,6));
+  const cp=el('clipPath',{id:'landclip'},defs);el('path',{d:landD},cp);
+
+  el('rect',{x:-2000,y:-2000,width:5000,height:5400,fill:'var(--sea)'},svg);
+  el('rect',{x:-2000,y:-2000,width:5000,height:5400,fill:'url(#grid)'},svg);
+  SEALBL.forEach(([t,x,y,s])=>{const tx=el('text',{x,y,class:'lbl sea','text-anchor':'middle','font-size':s},svg);tx.textContent=t});
+
+  // coast: mainland, islands and scattered islets, with stepped shallows around them
+  const shapes=[landD].concat(ISLES.map(([x,y,rx,ry,r])=>blob(x,y,rx,ry,r,.16,16)));
+  LAND.forEach(([x,y])=>{if(rnd()<.4){const dx=x-510,dy=y-640,L=Math.hypot(dx,dy),o=16+rnd()*26,n=1+Math.floor(rnd()*3);
+    for(let k=0;k<n;k++){const ix=x+dx/L*(o+k*7)+(rnd()-.5)*14,iy=y+dy/L*(o+k*7)+(rnd()-.5)*14,s=1.5+rnd()*3.5;
+      shapes.push(blob(ix,iy,s,s*(.5+rnd()),rnd()*180,.25,8))}}});
+  [[46,.22],[28,.32],[12,.5]].forEach(([w,o])=>{const g=el('g',{fill:'none',stroke:'var(--lake)','stroke-width':w,'stroke-linejoin':'round',opacity:o},svg);shapes.forEach(d=>el('path',{d},g))});
+  const lg=el('g',{fill:'var(--land)',stroke:'var(--coast)','stroke-width':1},svg);shapes.forEach(d=>el('path',{d},lg));
+
+  const terr=el('g',{'clip-path':'url(#landclip)'},svg);
+  // farmland
+  [[560,505,95,70,10],[440,490,60,45,0],[565,880,50,38,0],[640,560,40,30,0],[330,640,40,50,0]].forEach(([x,y,rx,ry,r])=>
+    el('path',{d:blob(x,y,rx,ry,r,.2,14),fill:'url(#fields)'},terr));
+  // forests and the Kalaga hills
+  [[497,300,175,95,0],[360,570,45,70,10],[705,360,28,38,0],[300,820,30,45,0]].forEach(([x,y,rx,ry,r])=>{const d=blob(x,y,rx,ry,r,.18,18);
+    el('path',{d,fill:'var(--forest)',opacity:.28},terr);el('path',{d,fill:'url(#trees)',opacity:.8},terr)});
+  for(let k=1;k<=5;k++)el('path',{d:blob(485,300,150-k*24,78-k*12,-4,.14,20),fill:'none',stroke:'var(--coast)','stroke-width':.7,opacity:.45},terr);
+  // swamps with scattered ponds
+  [[440,880,122,150,0],[478,642,52,36,0],[620,990,40,25,0]].forEach(([x,y,rx,ry,r])=>{const d=blob(x,y,rx,ry,r,.15,18);
+    el('path',{d,fill:'var(--swamp)',opacity:.7},terr);el('path',{d,fill:'url(#reeds)'},terr);
+    for(let k=0;k<Math.round(rx*ry/300);k++){const a=rnd()*6.283,q=Math.sqrt(rnd())*.9,s=1+rnd()*4;
+      el('path',{d:blob(x+Math.cos(a)*q*rx,y+Math.sin(a)*q*ry,s,s*(.5+rnd()*.6),rnd()*180,.3,8),fill:'var(--lake)'},terr)}});
+  // lakes and rivers
+  [[604,420,50,58,0,.07],[470,350,12,9,20,.2],[520,152,14,10,0,.2],[509,1048,14,9,0,.2],[601,249,10,7,0,.2],[690,830,7,5,0,.2],[402,520,8,6,0,.2]].forEach(([x,y,rx,ry,r,a])=>
+    el('path',{d:blob(x,y,rx,ry,r,a,18),fill:'var(--lake)',stroke:'var(--coast)','stroke-width':.6},terr));
+  [[[470,262],[520,225],[560,198],[605,172]],[[290,790],[340,770],[380,757],[430,748],[470,735]],[[600,478],[592,560],[575,640],[562,700]],[[640,250],[620,320],[612,365]]].forEach(p=>
+    el('path',{d:meander(p,4),fill:'none',stroke:'var(--lake)','stroke-width':2,'stroke-linecap':'round'},terr));
+
+  // towns and cities as street grids
+  const urb=el('g',{},svg);let si=0;
+  const town=(x,y,rx,ry,ang=0,size=4.5,a=.18)=>{const id='st'+(si++);streets(id,ang,size);el('path',{d:blob(x,y,rx,ry,ang,a,16),fill:`url(#${id})`,opacity:.9},urb)};
+  town(690,712,68,104,0,5);town(640,800,38,34,6,4.5);town(645,880,32,38,-5,4.5);town(850,669,22,80,4,4,.08);town(772,570,10,8,0,3.5);
+  [[304,494,30,34],[282,722,24,24],[553,487,20,20],[559,935,24,24],[656,541,20,15],[657,314,13,13],[379,298,11,11],[480,196,13,9],[430,962,14,12],[567,1137,5,15,50],[327,1170,13,7],[245,408,22,14],[735,436,11,13],[443,470,9,9],[459,574,9,9],[393,851,9,8],[560,864,12,10],[520,1001,10,8],[351,611,10,10],[516,225,8,7],[702,441,8,7]]
+    .forEach(([x,y,rx,ry,r])=>town(x,y,rx,ry,r||Math.round((rnd()-.5)*30),3.6));
+
+  // airport and port
+  el('rect',{x:508,y:745,width:116,height:68,rx:8,fill:'var(--tarmac)'},svg);
+  el('path',{d:'M520,763H612M524,783L604,805',stroke:'var(--panel)','stroke-width':5,'stroke-linecap':'round'},svg);
+  el('path',{d:'M520,763H612M524,783L604,805',stroke:'var(--muted)','stroke-width':.6,'stroke-dasharray':'3 3'},svg);
+  el('rect',{x:550,y:792,width:30,height:10,rx:2,fill:'var(--coast)',opacity:.45},svg);
+  for(let k=0;k<5;k++)el('rect',{x:790+k*5,y:752,width:2.6,height:14,fill:'var(--tarmac)'},svg);
+
+  // roads, then route shields
+  const roads=el('g',{fill:'none','stroke-linecap':'round','stroke-linejoin':'round'},svg);
+  LOCAL.forEach(d=>el('path',{d,stroke:'var(--coast)','stroke-width':1.2,opacity:.65},roads));
+  HWY.forEach(h=>el('path',{d:h.d,stroke:'var(--land)','stroke-width':h.t==='i'?7:5},roads));
+  HWY.forEach(h=>el('path',{d:h.d,stroke:'var(--road)','stroke-width':h.t==='i'?3.4:2.2,opacity:h.t==='i'?1:.85},roads));
+  const shields=el('g',{},svg);
+  HWY.forEach(h=>{const p=el('path',{d:h.d,stroke:'none'},roads),L=p.getTotalLength();
+    (L>250?[.3,.72]:[.5]).forEach(f=>{const q=p.getPointAtLength(L*f);shield(shields,h,q.x,q.y)});p.remove()});
+  COUNTIES.forEach(([t,x,y])=>{const tx=el('text',{x,y,class:'lbl county','text-anchor':'middle','font-size':17},svg);tx.textContent=t});
+
+  const base=el('g',{id:'basemap'});
+  [...svg.childNodes].filter(n=>n.nodeName!=='defs').forEach(n=>base.appendChild(n));
+  svg.appendChild(base);
+  window.baseLayer=base;
+  window.customImg=el('image',{x:0,y:0,width:1000,height:FRAME_H,preserveAspectRatio:'none'},svg);
+  customImg.style.display='none';
+  window.pinLayer=el('g',{},svg);
+}
+
+// ---------- view / pan / zoom ----------
+let BASE={x:0,y:0,w:1000,h:FRAME_H},AR=ATLAS_AR;
+let vb={...BASE};
+function apply(){svg.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+  const s=1/svg.getScreenCTM().a;
+  const far=vb.w>560,mid=vb.w>280;
+  svg.classList.toggle('far',far);svg.classList.toggle('mid',mid);
+  pinLayer.querySelectorAll('.pin').forEach(g=>{const t=g.dataset.t,sel=g.classList.contains('sel');
+    const k=sel?1:far?(t==='1'?1:t==='2'?.75:.55):(mid&&t==='3'?.75:1);
+    g.setAttribute('transform',`translate(${g.dataset.x} ${g.dataset.y}) scale(${s*k})`)});}
+function toSvg(cx,cy){const p=svg.createSVGPoint();p.x=cx;p.y=cy;return p.matrixTransform(svg.getScreenCTM().inverse())}
+function zoomAt(f,px,py){const nw=Math.max(90,Math.min(1600,vb.w*f));const k=nw/vb.w;
+  vb={x:px-(px-vb.x)*k,y:py-(py-vb.y)*k,w:nw,h:nw*AR};apply()}
+function zoomCenter(f){zoomAt(f,vb.x+vb.w/2,vb.y+vb.h/2)}
+let anim;
+function flyTo(t){cancelAnimationFrame(anim);const from={...vb},t0=performance.now(),dur=matchMedia('(prefers-reduced-motion: reduce)').matches?1:550;
+  const step=now=>{const u=Math.min(1,(now-t0)/dur),e=1-Math.pow(1-u,3);
+    for(const k in vb)vb[k]=from[k]+(t[k]-from[k])*e;apply();if(u<1)anim=requestAnimationFrame(step)};anim=requestAnimationFrame(step)}
+const focus=p=>flyTo({x:p.x-150,y:p.y-150*AR,w:300,h:300*AR});
+
+const ptrs=new Map();let downAt=null,moved=false,pinchD=0;
+svg.addEventListener('pointerdown',e=>{ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(ptrs.size===1){downAt={x:e.clientX,y:e.clientY};moved=false}
+  if(ptrs.size===2){const [a,b]=[...ptrs.values()];pinchD=Math.hypot(a.x-b.x,a.y-b.y);moved=true}
+  cancelAnimationFrame(anim)});
+window.addEventListener('pointermove',e=>{
+  const sp=toSvg(e.clientX,e.clientY);
+  if(e.target.closest&&e.target.closest('#map'))document.getElementById('readout').textContent=`Grid ${grid(sp.x,sp.y)}`;
+  if(!ptrs.has(e.pointerId))return;
+  const prev=ptrs.get(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(ptrs.size===2){const [a,b]=[...ptrs.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);
+    if(pinchD){const m=toSvg((a.x+b.x)/2,(a.y+b.y)/2);zoomAt(pinchD/d,m.x,m.y)}pinchD=d;return}
+  if(downAt&&Math.hypot(e.clientX-downAt.x,e.clientY-downAt.y)>5){moved=true;svg.classList.add('dragging')}
+  if(moved){const s=1/svg.getScreenCTM().a;vb.x-=(e.clientX-prev.x)*s;vb.y-=(e.clientY-prev.y)*s;apply()}});
+function up(e){if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);
+  if(ptrs.size<2)pinchD=0;
+  if(ptrs.size===0){svg.classList.remove('dragging');
+    if(!moved&&downAt){const pin=e.target.closest&&e.target.closest('.pin');
+      if(pin)select(pin.dataset.id,false);
+      else if(dropMode){const p=toSvg(e.clientX,e.clientY);startNew(p.x,p.y)}}
+    downAt=null}}
+window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);
+svg.addEventListener('wheel',e=>{e.preventDefault();const p=toSvg(e.clientX,e.clientY);zoomAt(Math.exp(e.deltaY*0.0015),p.x,p.y)},{passive:false});
+document.getElementById('zin').onclick=()=>zoomCenter(0.7);
+document.getElementById('zout').onclick=()=>zoomCenter(1/0.7);
+document.getElementById('zreset').onclick=()=>flyTo({...BASE});
+window.addEventListener('resize',apply);
+
+// ---------- pins & panel ----------
+let filter='all',query='',selected=null,dropMode=false,draft=null,panel=null,draftType='note';
+try{const lt=localStorage.getItem('leonida-last-type');if(lt&&TYPES[lt])draftType=lt}catch(e){}
+const visible=()=>all().filter(p=>(filter==='all'||(filter==='mine'?isMine(p):p.cat===filter))&&(p.name.toLowerCase().includes(query)||(p.seen||'').toLowerCase().includes(query)));
+function renderPins(){pinLayer.innerHTML='';
+  visible().forEach(p=>{const g=el('g',{class:'pin'+(p.id===selected?' sel':'')+' t'+(p.major?1:p.cat==='city'?2:3),'data-t':p.major?1:p.cat==='city'?2:3,'data-id':p.id,'data-x':p.x,'data-y':p.y},pinLayer);
+    if(p.type&&TYPES[p.type]){el('circle',{r:11,fill:CATS[TYPES[p.type].cat].color,class:'ring',stroke:'var(--panel)','stroke-width':1.5},g);glyph(p.type,el('g',{transform:'scale(1.25)'},g))}
+    else{el('circle',{r:11,fill:'var(--panel)',class:'ring',stroke:CATS[p.cat].color,'stroke-width':2},g);el('circle',{r:5.5,fill:CATS[p.cat].color},g)}
+    const t=el('text',{x:15,y:4.5},g);t.textContent=p.name});
+  if(draft){const g=el('g',{class:'pin','data-id':'draft','data-t':1,'data-x':draft.x,'data-y':draft.y},pinLayer);
+    el('circle',{r:11,fill:CATS[TYPES[draftType].cat].color,opacity:.85},g);glyph(draftType,el('g',{transform:'scale(1.25)'},g));
+    el('circle',{r:14,fill:'none',stroke:'var(--accent)','stroke-width':2,'stroke-dasharray':'3 3'},g)}
+  apply()}
+function chips(){const c=document.getElementById('chips');c.innerHTML='';
+  [['all','All']].concat(Object.entries(CATS).map(([k,v])=>[k,v.label])).forEach(([k,l])=>{
+    const b=document.createElement('button');b.className='chip';b.setAttribute('aria-pressed',filter===k);
+    b.innerHTML=(k==='all'?'':`<span class="dot" style="background:${CATS[k].color}"></span>`)+l;
+    b.onclick=()=>{filter=k;chips();list();renderPins()};c.appendChild(b)})}
+function list(){const ul=document.getElementById('list');ul.innerHTML='';const v=visible();
+  if(!v.length){ul.innerHTML=`<li class="empty">${filter==='mine'&&!query?'No pins yet. Use “Drop a pin” and click the map.':'Nothing matches that search.'}</li>`;return}
+  v.forEach(p=>{const li=document.createElement('li');const b=document.createElement('button');if(p.id===selected)b.className='on';
+    b.innerHTML=`${p.type&&TYPES[p.type]?iconHTML(p.type):`<span class="dot" style="background:${CATS[p.cat].color}"></span>`}<span></span><span class="ref">${grid(p.x,p.y)}</span>`;
+    b.children[1].textContent=p.name;b.onclick=()=>select(p.id,true);li.appendChild(b);ul.appendChild(li)})}
+function detail(){const d=document.getElementById('detail');d.innerHTML='';
+  if(panel){d.className='detail';(panel==='import'?importPanel:exportPanel)(d);return}
+  if(draft){d.className='detail';d.innerHTML=`<h2>New pin</h2><div class="meta"><span>Grid ${grid(draft.x,draft.y)}</span></div>
+    <span class="sub" id="ptlabel">Pin type</span><div class="types" id="ptypes" role="group" aria-labelledby="ptlabel">${TYPE_GROUPS.map(([g,ids])=>
+      `<div class="tgroup">${g}</div><div class="trow">${ids.map(id=>`<button type="button" class="tbtn" data-type="${id}" aria-pressed="${id===draftType}">${iconHTML(id,20)}${esc(TYPES[id].label)}</button>`).join('')}</div>`).join('')}</div>
+    <label for="pn" class="sub">Name</label><input id="pn" maxlength="40" placeholder="${esc(TYPES[draftType].label)}">
+    <label for="pt" class="sub">Note</label><textarea id="pt" rows="3" maxlength="300" placeholder="Optional"></textarea>
+    <div class="row"><button class="btn" id="psave">Save pin</button><button class="btn ghost" id="pcancel">Cancel</button></div>`;
+    const pn=d.querySelector('#pn');
+    d.querySelectorAll('.tbtn').forEach(b=>b.onclick=()=>{draftType=b.dataset.type;
+      d.querySelectorAll('.tbtn').forEach(x=>x.setAttribute('aria-pressed',x===b));pn.placeholder=TYPES[draftType].label;renderPins()});
+    d.querySelector('#psave').onclick=()=>{const t=TYPES[draftType],name=pn.value.trim()||t.label;
+      const [ax,ay]=toAtlas(draft.x,draft.y);
+      const p={id:'m'+Date.now(),name,cat:t.cat,type:draftType,mine:true,x:Math.round(ax*10)/10,y:Math.round(ay*10)/10,text:d.querySelector('#pt').value.trim(),seen:'',map:'shared'};
+      try{localStorage.setItem('leonida-last-type',draftType)}catch(e){}
+      mine.push(p);save();draft=null;setDrop(false);selected=p.id;refresh()};
+    d.querySelector('#pcancel').onclick=()=>{draft=null;refresh()};return}
+  const p=all().find(q=>q.id===selected);if(!p){d.className='';return}
+  d.className='detail';const tl=p.type&&TYPES[p.type]?TYPES[p.type].label:CATS[p.cat].label,tc=CATS[p.type&&TYPES[p.type]?TYPES[p.type].cat:p.cat].color;
+  d.innerHTML=`<div class="meta"><span class="tag" style="color:${tc};border-color:currentColor">${esc(tl)}</span><span>Grid ${grid(p.x,p.y)}</span><span></span></div><h2></h2><p></p>
+    ${isMine(p)?`<label for="ptype" class="sub">Pin type</label><select id="ptype">${TYPE_GROUPS.map(([g,ids])=>`<optgroup label="${g}">${ids.map(id=>`<option value="${id}"${id===(p.type||'note')?' selected':''}>${esc(TYPES[id].label)}</option>`).join('')}</optgroup>`).join('')}</select>`:''}
+    <div class="row"><button class="btn ghost" id="fz">Zoom to</button>${isMine(p)?'<button class="btn ghost" id="del">Delete pin</button>':''}</div>`;
+  const ps=d.querySelector('#ptype');if(ps)ps.onchange=()=>{const m=mine.find(x=>x.id===p.id);if(!m)return;
+    m.type=ps.value;m.cat=TYPES[ps.value].cat;m.mine=true;save();refresh()};
+  d.querySelector('.meta span:last-child').textContent=p.seen||'';
+  d.querySelector('h2').textContent=p.name;d.querySelector('p').textContent=p.text||'No note.';
+  d.querySelector('#fz').onclick=()=>focus(p);
+  const del=d.querySelector('#del');if(del)del.onclick=()=>{if(del.dataset.armed){mine=mine.filter(m=>m.id!==p.id);save();selected=null;refresh()}else{del.dataset.armed=1;del.textContent='Confirm delete'}}}
+function refresh(){chips();list();detail();renderPins()}
+function select(id,fly){if(id==='draft')return;draft=null;panel=null;selected=id;refresh();if(fly){const p=all().find(q=>q.id===id);if(p)focus(p)}}
+function setDrop(on){dropMode=on;svg.classList.toggle('dropping',on);document.getElementById('banner').hidden=!on;
+  const b=document.getElementById('drop');b.textContent=on?'Cancel pin drop':'Drop a pin';b.classList.toggle('ghost',on)}
+function startNew(x,y){draft={x,y};selected=null;panel=null;refresh()}
+document.getElementById('drop').onclick=()=>{setDrop(!dropMode);if(!dropMode){draft=null;refresh()}};
+document.getElementById('q').addEventListener('input',e=>{query=e.target.value.trim().toLowerCase();list();renderPins()});
+document.addEventListener('keydown',e=>{if(e.target.matches('input,textarea'))return;
+  if(e.key==='+'||e.key==='=')zoomCenter(.7);else if(e.key==='-')zoomCenter(1/.7);else if(e.key==='Escape'){setDrop(false);draft=null;panel=null;refresh()}});
+
+// ---------- your own map image (kept in this browser via IndexedDB) ----------
+function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('leonida-atlas',1);
+  r.onupgradeneeded=()=>r.result.createObjectStore('maps');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function store(op,val){const db=await idb();return new Promise((res,rej)=>{
+  const s=db.transaction('maps',op==='get'?'readonly':'readwrite').objectStore('maps');
+  const q=op==='get'?s.get('custom'):op==='put'?s.put(val,'custom'):s.delete('custom');
+  q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})}
+const note=document.getElementById('mapnote'),mapbtn=document.getElementById('mapbtn'),maprm=document.getElementById('maprm'),mapfile=document.getElementById('mapfile');
+const ATLAS_NOTE="Have Rockstar's printable map? Load it here or drop it on the map and these pins line up on it. It stays in this browser.";
+function setMode(m){mapMode=m;const c=m==='custom';
+  baseLayer.style.display=c?'none':'';customImg.style.display=c?'':'none';
+  AR=c?+customImg.dataset.ar:ATLAS_AR;BASE={x:0,y:0,w:1000,h:1000*AR};vb={...BASE};
+  draft=null;setDrop(false);
+  mapbtn.textContent=c?'Back to the fan map':customURL?'Show my map image':'Use my own map image';
+  maprm.hidden=!customURL;maprm.textContent='Remove image';delete maprm.dataset.armed;
+  note.textContent=c?`Showing your map image. Pins are lined up for ${frameMode==='inner'?'a map cropped to the map area, without its border':'the full printable map, border included'}. If they look shifted, switch the alignment.`:ATLAS_NOTE;
+  framebtn.hidden=!c;
+  refresh()}
+const framebtn=document.getElementById('framebtn');
+framebtn.onclick=()=>{frameMode=frameMode==='inner'?'full':'inner';try{localStorage.setItem('leonida-frame',frameMode)}catch(e){}
+  const keep=selected;setMode('custom');selected=keep;refresh()};
+function useImage(blob,persist){if(!blob||!/^image\//.test(blob.type)){note.textContent='That file isn’t an image. Pick a PNG, JPG or WebP.';return}
+  const url=URL.createObjectURL(blob),img=new Image();
+  img.onload=()=>{if(customURL)URL.revokeObjectURL(customURL);customURL=url;
+    const ar=img.naturalHeight/img.naturalWidth;
+    // Pick the framing whose proportions are closest (full map ≈ 1.366 tall per wide, map area only ≈ 1.393); a saved choice wins
+    let saved=null;try{saved=localStorage.getItem('leonida-frame')}catch(e){}
+    frameMode=persist||!saved?(Math.abs(ar-IN.h/IN.w)<Math.abs(ar-ATLAS_AR)?'inner':'full'):saved;
+    if(persist){try{localStorage.setItem('leonida-frame',frameMode)}catch(e){}}
+    customImg.setAttribute('href',url);customImg.dataset.ar=ar;customImg.setAttribute('height',1000*ar);setMode('custom');
+    if(persist)store('put',blob).catch(()=>{note.textContent='Showing your map. This browser won’t let it be saved, so load it again next visit.'})};
+  img.onerror=()=>{URL.revokeObjectURL(url);note.textContent='That image couldn’t be opened. Try a PNG or JPG.'};
+  img.src=url}
+mapbtn.onclick=()=>{if(mapMode==='custom')setMode('atlas');else if(customURL)setMode('custom');else mapfile.click()};
+mapfile.onchange=()=>{useImage(mapfile.files[0],true);mapfile.value=''};
+maprm.onclick=()=>{if(!maprm.dataset.armed){maprm.dataset.armed=1;maprm.textContent='Confirm remove';return}
+  store('del').catch(()=>{});URL.revokeObjectURL(customURL);customURL=null;customImg.removeAttribute('href');setMode('atlas')};
+const wrap=document.getElementById('mapwrap');
+wrap.addEventListener('dragover',e=>{e.preventDefault()});
+wrap.addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)useImage(f,true)});
+
+// ---------- import & export ----------
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const EXAMPLE=`CSV
+name,type,grid,note
+Flamingo 1,flamingo,G7,On a hotel roof
+Shipwreck 1,shipwreck,J5,
+Big Shots,gun,G7,
+
+JSON
+{"markers": [
+  {"name": "Stunt jump", "type": "stunt", "x": 640, "y": 880},
+  {"name": "Watch", "game_x": 1520, "game_y": -830}
+],
+ "calibration": [
+  {"game": [GX, GY], "grid": "G7"},
+  {"game": [GX, GY], "grid": "L3"}
+]}
+
+Calibration pairs two or more places whose in-game
+coordinates you know with a grid square or x/y.
+It is only needed for game_x/game_y.
+
+Pin types (the type column)
+${Object.keys(TYPES).join(', ')}
+Words like "Ammu-Nation", "flamingo" or "garage"
+in the type, group or name also pick the right pin.`;
+const pick=(o,...ks)=>{for(const k of ks){const v=o[k];if(v!==undefined&&v!==null&&v!=='')return v}};
+const num=v=>{const n=typeof v==='number'?v:parseFloat(v);return isFinite(n)?n:null};
+function gridPos(g){const m=/^\s*([A-Ma-m])\s*-?\s*([1-9])\s*$/.exec(String(g));if(!m)return null;
+  return [OFF+(+m[2]-.5)*CELL,OFF+(ROWS.indexOf(m[1].toUpperCase())+.5)*CELL]}
+function csv(t){const out=[];let row=[],f='',q=false;
+  for(let i=0;i<t.length;i++){const c=t[i];
+    if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c==='"')q=true;else if(c===','){row.push(f);f=''}
+    else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);out.push(row);row=[];f=''}
+    else f+=c}
+  row.push(f);out.push(row);
+  const h=out.shift().map(s=>s.trim().toLowerCase());
+  return out.filter(r=>r.some(v=>v.trim())).map(r=>Object.fromEntries(h.map((k,i)=>[k,(r[i]||'').trim()])))}
+function parseMarkers(text){const t=text.trim().replace(/^﻿/,'');if(!t)throw Error('there is nothing to import');
+  if(t[0]==='{'||t[0]==='['){const o=JSON.parse(t);
+    if(Array.isArray(o))return {rows:o};
+    if(o.type==='FeatureCollection')return {cal:o.calibration,rows:(o.features||[]).map(f=>{const c=(f.geometry&&f.geometry.coordinates)||[];return {...(f.properties||{}),game_x:c[0],game_y:c[1]}})};
+    return {rows:o.markers||o.results||[],cal:o.calibration}}
+  return {rows:csv(t)}}
+function calibrate(cal){const pts=(Array.isArray(cal)?cal:[]).map(p=>{const g=p.game||p.ig_coordinates;
+    const m=p.grid?gridPos(p.grid):Array.isArray(p.map)?p.map:(num(p.x)!=null&&num(p.y)!=null?[num(p.x),num(p.y)]:null);
+    return g&&m?[num(g[0]),num(g[1]),m[0],m[1]]:null}).filter(p=>p&&p[0]!=null&&p[1]!=null);
+  if(pts.length<2)throw Error('a calibration needs at least two points');
+  const fit=(ai,bi)=>{const n=pts.length;let sx=0,sy=0,sxx=0,sxy=0;
+    pts.forEach(p=>{sx+=p[ai];sy+=p[bi];sxx+=p[ai]*p[ai];sxy+=p[ai]*p[bi]});
+    const den=n*sxx-sx*sx;if(Math.abs(den)<1e-9)throw Error('calibration points need different game coordinates');
+    const a=(n*sxy-sx*sy)/den;return [a,(sy-a*sx)/n]};
+  const fx=fit(0,2),fy=fit(1,3);return (gx,gy)=>[fx[0]*gx+fx[1],fy[0]*gy+fy[1]]}
+function doImport(text){const msg=document.getElementById('impmsg');
+  try{const {rows,cal}=parseMarkers(text);if(!rows.length)throw Error('no markers were found');
+    const conv=cal?calibrate(cal):null,spot={};let added=0,skipped=0,needCal=0;
+    rows.slice(0,5000).forEach(o=>{if(!o||typeof o!=='object'){skipped++;return}
+      const grp=pick(o,'group','category'),ty=typeFrom(pick(o,'type','pin','icon'),grp,pick(o,'name','title','label'))||'note';
+      const name=String(pick(o,'name','title','label')||TYPES[ty].label).trim().slice(0,60);
+      let pos=null;const g=pick(o,'grid','square');if(g)pos=gridPos(g);
+      if(!pos){const x=num(pick(o,'x','map_x')),y=num(pick(o,'y','map_y'));if(x!=null&&y!=null)pos=[x,y]}
+      if(!pos){let gx=num(pick(o,'game_x','gamex','ig_x')),gy=num(pick(o,'game_y','gamey','ig_y'));
+        const ig=o.ig_coordinates||o.coordinates;if(gx==null&&Array.isArray(ig)){gx=num(ig[0]);gy=num(ig[1])}
+        if(gx!=null&&gy!=null){if(conv)pos=conv(gx,gy);else{needCal++;return}}}
+      if(!pos||!isFinite(pos[0])||!isFinite(pos[1])){skipped++;return}
+      const key=Math.round(pos[0])+','+Math.round(pos[1]),n=spot[key]=(spot[key]||0)+1;
+      if(n>1)pos=[pos[0]+Math.cos(n*2.4)*5*Math.sqrt(n),pos[1]+Math.sin(n*2.4)*5*Math.sqrt(n)];
+      mine.push({id:'m'+Date.now().toString(36)+'-'+added,name,cat:TYPES[ty].cat,type:ty,mine:true,x:Math.round(pos[0]*10)/10,y:Math.round(pos[1]*10)/10,
+        text:String(pick(o,'note','notes','description')||'').slice(0,300),seen:grp?String(grp).slice(0,40):'',map:'shared'});
+      added++});
+    save();filter='mine';chips();list();renderPins();
+    let m=`Imported ${added} marker${added===1?'':'s'} into My pins.`;
+    if(skipped)m+=` Skipped ${skipped} with no usable position.`;
+    if(needCal)m+=` Skipped ${needCal} with game coordinates, because the file has no calibration.`;
+    if(rows.length>5000)m+=' Only the first 5,000 were read.';
+    msg.textContent=m}
+  catch(err){msg.textContent='Couldn’t import that: '+err.message+'.'}}
+const impInput=document.createElement('input');impInput.type='file';impInput.accept='.json,.geojson,.csv,.txt';impInput.hidden=true;document.body.appendChild(impInput);
+impInput.onchange=async()=>{const f=impInput.files[0];impInput.value='';if(!f)return;
+  try{doImport(await f.text())}catch(e){document.getElementById('impmsg').textContent='That file couldn’t be read.'}};
+function importPanel(d){
+  d.innerHTML=`<h2>Import markers</h2>
+  <p class="sub">Paste JSON or CSV, or choose a file. A type column (like gun, flamingo or safehouse) picks the pin. Each marker needs a position: a grid square like G7, x and y in atlas units (0–1000 across, 0–1366 down), or game_x and game_y with a calibration. GeoJSON points count as game coordinates.</p>
+  <label for="imptext" class="sub">Markers</label><textarea id="imptext" rows="7" spellcheck="false" placeholder="name,group,grid"></textarea>
+  <div class="row"><button class="btn" id="impgo">Import</button><button class="btn ghost" id="impfile">Choose file</button><button class="btn ghost" id="impx">Close</button></div>
+  <p class="sub" id="impmsg" role="status"></p>
+  <details><summary>Examples</summary><pre>${esc(EXAMPLE)}</pre></details>`;
+  d.querySelector('#impgo').onclick=()=>doImport(d.querySelector('#imptext').value);
+  d.querySelector('#impfile').onclick=()=>impInput.click();
+  d.querySelector('#impx').onclick=()=>{panel=null;refresh()}}
+function exportPanel(d){const n=mine.length;
+  d.innerHTML=`<h2>Export my pins</h2>
+  <p class="sub">${n?`${n} pin${n===1?'':'s'}. Copy this and keep it safe, or send it to a friend to import.`:'You have no pins yet.'}</p>
+  <label for="exptext" class="sub">Your pins as JSON</label><textarea id="exptext" rows="8" readonly spellcheck="false"></textarea>
+  <div class="row"><button class="btn" id="expcopy">Copy</button><button class="btn ghost" id="expclear">Delete all my pins</button><button class="btn ghost" id="expx">Close</button></div>
+  <p class="sub" id="expmsg" role="status"></p>`;
+  const ta=d.querySelector('#exptext'),em=d.querySelector('#expmsg'),copy=d.querySelector('#expcopy'),clr=d.querySelector('#expclear');
+  ta.value=JSON.stringify({markers:mine.map(p=>({name:p.name,type:p.type||'note',group:p.seen&&p.seen!=='Your pin'&&p.seen!=='Imported'?p.seen:undefined,note:p.text||undefined,x:p.x,y:p.y}))},null,1);
+  copy.disabled=clr.disabled=!n;
+  copy.onclick=()=>{const fall=()=>{ta.focus();ta.select();em.textContent='Selected. Press Ctrl+C (or ⌘C) to copy.'};
+    try{navigator.clipboard.writeText(ta.value).then(()=>{em.textContent='Copied.'},fall)}catch(e){fall()}};
+  clr.onclick=()=>{if(!clr.dataset.armed){clr.dataset.armed=1;clr.textContent=`Confirm: delete ${n}`;return}
+    mine=[];save();selected=null;refresh()};
+  d.querySelector('#expx').onclick=()=>{panel=null;refresh()}}
+const openPanel=p=>{panel=p;draft=null;selected=null;setDrop(false);refresh();document.getElementById('detail').scrollIntoView({block:'nearest'})};
+document.getElementById('impbtn').onclick=()=>openPanel('import');
+document.getElementById('expbtn').onclick=()=>openPanel('export');
+
+draw();selected='vice-city';refresh();
+try{store('get').then(b=>{if(b)useImage(b,false)}).catch(()=>{})}catch(e){}
+})();
+</script>
+
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+}
+</script>
+</body>
+</html>
